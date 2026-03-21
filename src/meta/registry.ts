@@ -214,8 +214,8 @@ function awsSample() {
   e('e15', 'Manages',   'iam',   'ec2a');
   e('e16', 'Manages',   'iam',   'lmb');
   e('e17', 'Traffic',   'nat',   'igw',   'Outbound');
-  e('e18', 'Replicates','rds',   'dynamo','Sync');
-  e('e19', 'Triggers',  'ec2a',  'cw',    'Metrics');
+  e('e18', 'Replicates','rds',   's3',    'Snapshot');  // RDS → S3 automated backup/export
+  e('e19', 'Stores',    'ec2a',  'cw',    'Metrics');   // compute pushes metrics to CloudWatch
 
   return { nodes, edges, nextId: 50 };
 }

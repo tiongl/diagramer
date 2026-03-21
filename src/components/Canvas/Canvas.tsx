@@ -1,10 +1,11 @@
-import React, { useRef, useState, useEffect, useCallback } from 'react';
+import React, { useRef, useState, useEffect, useCallback, useMemo } from 'react';
 import { useDiagramStore } from '../../store/diagramStore';
 import { META } from '../../meta/registry';
 import type { DragState } from '../../types';
 import {
   closestPort, snapToGrid,
   clampToParent, isEscapingParent,
+  computeAllEdgePaths,
 } from '../../utils/geometry';
 import {
   renderOrder, findDropTarget, nodeAtPoint, allDescendants, canConnect,
@@ -31,6 +32,12 @@ const Canvas: React.FC = () => {
   // Guard: Zustand Set may lose its prototype after HMR module reload
   const rawSS = store.selectionSet;
   const selectionSet: Set<string> = rawSS instanceof Set ? rawSS : new Set<string>();
+
+  // Pre-compute all edge paths with overlap prevention (port fan-out + segment bundling)
+  const edgePaths = useMemo(
+    () => computeAllEdgePaths(edges, nodes, edgeRouting),
+    [edges, nodes, edgeRouting],
+  );
 
   const wrapRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
@@ -791,6 +798,7 @@ const Canvas: React.FC = () => {
               if (!src || !tgt) return null;
               const meta = META.linkTypes[edge.type];
               if (!meta) return null;
+              const precomputed = edgePaths.get(edge.id);
               return (
                 <EdgeShape
                   key={edge.id}
@@ -802,6 +810,8 @@ const Canvas: React.FC = () => {
                   showAllLabels={showAllLabels}
                   routing={edgeRouting}
                   allNodes={nodes}
+                  precomputedPath={precomputed?.path}
+                  precomputedMid={precomputed?.mid}
                   onMouseDown={(ev, id) => { store.setSelected(id, 'edge'); ev.stopPropagation(); }}
                   onDoubleClick={(ev, id) => {
                     store.setSelected(id, 'edge');

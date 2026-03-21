@@ -319,3 +319,80 @@ describe('edgeMidpoint', () => {
     expect(dist).toBeGreaterThan(1);
   });
 });
+
+// ─────────────────────────────────────────────────────────────────────────────
+// computeAllEdgePaths — overlap prevention
+// ─────────────────────────────────────────────────────────────────────────────
+
+import { computeAllEdgePaths } from '../utils/geometry';
+import type { EdgeData } from '../types';
+
+function edge(id: string, sourceId: string, targetId: string, type = 'Flow'): EdgeData {
+  return { id, type, label: '', sourceId, targetId };
+}
+
+describe('computeAllEdgePaths', () => {
+  it('produces a path and midpoint for every edge', () => {
+    const nodes = {
+      a: node('a', 0, 100),
+      b: node('b', 300, 100),
+    };
+    const edges = { e1: edge('e1', 'a', 'b') };
+    const result = computeAllEdgePaths(edges, nodes, 'bezier');
+    expect(result.size).toBe(1);
+    const r = result.get('e1')!;
+    expect(r.path).toMatch(/^M/);
+    expect(typeof r.mid.x).toBe('number');
+    expect(typeof r.mid.y).toBe('number');
+  });
+
+  it('two edges between same pair get different paths (fan-out)', () => {
+    const nodes = {
+      a: node('a', 0, 100),
+      b: node('b', 300, 100),
+    };
+    const edges = {
+      e1: edge('e1', 'a', 'b'),
+      e2: edge('e2', 'a', 'b', 'Sequence'),
+    };
+    const result = computeAllEdgePaths(edges, nodes, 'bezier');
+    const p1 = result.get('e1')!.path;
+    const p2 = result.get('e2')!.path;
+    expect(p1).not.toBe(p2); // paths must differ due to fan-out
+  });
+
+  it('opposite-direction edges also get different paths', () => {
+    const nodes = {
+      a: node('a', 0, 100),
+      b: node('b', 300, 100),
+    };
+    const edges = {
+      e1: edge('e1', 'a', 'b'),
+      e2: edge('e2', 'b', 'a'),
+    };
+    const result = computeAllEdgePaths(edges, nodes, 'orthogonal');
+    const p1 = result.get('e1')!.path;
+    const p2 = result.get('e2')!.path;
+    expect(p1).not.toBe(p2);
+  });
+
+  it('missing src or tgt nodes are silently skipped', () => {
+    const nodes = { a: node('a', 0, 100) };
+    const edges = { e1: edge('e1', 'a', 'missing') };
+    const result = computeAllEdgePaths(edges, nodes, 'bezier');
+    expect(result.has('e1')).toBe(false);
+  });
+
+  it('works with orthogonal routing', () => {
+    const nodes = {
+      a: node('a', 0, 0),
+      b: node('b', 300, 200),
+    };
+    const edges = { e1: edge('e1', 'a', 'b') };
+    const result = computeAllEdgePaths(edges, nodes, 'orthogonal');
+    const p = result.get('e1')!.path;
+    expect(p).toMatch(/^M/);
+    // Orthogonal path uses only L commands (no C or Q)
+    expect(p).not.toContain('C');
+  });
+});

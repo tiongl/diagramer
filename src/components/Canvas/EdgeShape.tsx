@@ -11,16 +11,22 @@ interface EdgeShapeProps {
   showAllLabels: boolean;
   routing: 'bezier' | 'orthogonal';
   allNodes: Record<string, NodeData>;
+  /** Pre-computed SVG path (from computeAllEdgePaths). Falls back to live computation if absent. */
+  precomputedPath?: string;
+  /** Pre-computed label midpoint. Falls back to live computation if absent. */
+  precomputedMid?: { x: number; y: number };
   onMouseDown: (e: React.MouseEvent, edgeId: string) => void;
   onDoubleClick: (e: React.MouseEvent, edgeId: string) => void;
 }
 
 const EdgeShape: React.FC<EdgeShapeProps> = ({
-  edge, src, tgt, meta, isSelected, showAllLabels, routing, allNodes, onMouseDown, onDoubleClick,
+  edge, src, tgt, meta, isSelected, showAllLabels, routing, allNodes,
+  precomputedPath, precomputedMid,
+  onMouseDown, onDoubleClick,
 }) => {
   const ls = meta.style;
-  const d = routing === 'orthogonal' ? orthogonalPath(src, tgt, allNodes) : edgePath(src, tgt, allNodes);
-  const mid = edgeMidpoint(src, tgt, allNodes);
+  const d = precomputedPath ?? (routing === 'orthogonal' ? orthogonalPath(src, tgt, allNodes) : edgePath(src, tgt, allNodes));
+  const mid = precomputedMid ?? edgeMidpoint(src, tgt, allNodes);
   const strokeW = isSelected ? ls.strokeWidth + 1 : ls.strokeWidth;
   const labelText = edge.label || '';
   const labelW = Math.max(32, labelText.length * 6.5 + 14);

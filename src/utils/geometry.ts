@@ -1,5 +1,5 @@
 import type { NodeData, Port } from '../types';
-import { META } from '../meta/bpmn';
+import { META } from '../meta/registry';
 
 // ─────────────────────────────────────────────────────────────
 // Obstacle-aware routing helpers

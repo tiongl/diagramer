@@ -1,6 +1,6 @@
 import React from 'react';
 import { useDiagramStore } from '../../store/diagramStore';
-import { META } from '../../meta/bpmn';
+import { META } from '../../meta/registry';
 
 const PaletteItem: React.FC<{ type: string }> = ({ type }) => {
   const m = META.nodeTypes[type];

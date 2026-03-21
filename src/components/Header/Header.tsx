@@ -1,12 +1,12 @@
 import React, { useRef } from 'react';
 import { useDiagramStore } from '../../store/diagramStore';
-import { META } from '../../meta/bpmn';
+import { DIAGRAM_REGISTRY } from '../../meta/registry';
 
 const Header: React.FC = () => {
   const store = useDiagramStore();
   const {
     undoStack, redoStack, showAllLabels, edgeRouting, zoom, nodes, edges,
-    statusMsg,
+    statusMsg, diagramType,
   } = store;
 
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -93,7 +93,21 @@ const Header: React.FC = () => {
   return (
     <div className="header">
       <span className="header-title">🔷 Visual Model Editor</span>
-      <span className="header-meta-name">{META.info.name}</span>
+      <select
+        className="diagram-type-select"
+        value={diagramType}
+        onChange={e => {
+          const newType = e.target.value;
+          const config = DIAGRAM_REGISTRY.find(d => d.id === newType);
+          if (config && confirm(`Switch to ${config.label} diagram? Current work will be replaced with a sample.`)) {
+            store.switchDiagramType(newType);
+          }
+        }}
+      >
+        {DIAGRAM_REGISTRY.map(d => (
+          <option key={d.id} value={d.id}>{d.icon} {d.label}</option>
+        ))}
+      </select>
       <div className="header-sep" />
       <button className="hbtn" onClick={() => store.undo()} disabled={undoStack.length === 0}>
         ↩ Undo

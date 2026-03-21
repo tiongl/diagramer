@@ -1,6 +1,6 @@
 import React, { useRef, useState, useEffect, useCallback } from 'react';
 import { useDiagramStore } from '../../store/diagramStore';
-import { META } from '../../meta/bpmn';
+import { META } from '../../meta/registry';
 import type { DragState } from '../../types';
 import {
   closestPort, snapToGrid,
@@ -619,18 +619,33 @@ const Canvas: React.FC = () => {
           <marker id="marker-preview" markerWidth={8} markerHeight={6} refX={8} refY={3} orient="auto" markerUnits="userSpaceOnUse">
             <polygon points="0 0, 8 3, 0 6" fill="#3b82f6" />
           </marker>
-          {Object.entries(META.linkTypes).map(([type, lm]) => (
-            <marker key={type} id={`marker-${type}`}
-              markerWidth={10} markerHeight={7} refX={10} refY={3.5} orient="auto"
-              markerUnits="userSpaceOnUse">
-              {lm.style.markerEnd === 'filled' && (
-                <polygon points="0 0, 10 3.5, 0 7" fill={lm.style.stroke} />
-              )}
-              {lm.style.markerEnd === 'open' && (
-                <polyline points="1 1, 9 3.5, 1 6" stroke={lm.style.stroke} fill="none" strokeWidth={1.5} />
-              )}
-            </marker>
-          ))}
+          {Object.entries(META.linkTypes).map(([type, lm]) => {
+            if (lm.style.markerEnd === 'none' && !lm.style.markerStart) return null;
+            return (
+              <React.Fragment key={type}>
+                {lm.style.markerEnd !== 'none' && (
+                  <marker id={`marker-${type}`}
+                    markerWidth={lm.style.markerEnd === 'hollow-triangle' ? 12 : 10}
+                    markerHeight={lm.style.markerEnd === 'hollow-triangle' ? 10 : 7}
+                    refX={lm.style.markerEnd === 'hollow-triangle' ? 11 : 10}
+                    refY={lm.style.markerEnd === 'hollow-triangle' ? 5 : 3.5}
+                    orient="auto" markerUnits="userSpaceOnUse">
+                    {lm.style.markerEnd === 'filled' && <polygon points="0 0, 10 3.5, 0 7" fill={lm.style.stroke} />}
+                    {lm.style.markerEnd === 'open' && <polyline points="1 1, 9 3.5, 1 6" stroke={lm.style.stroke} fill="none" strokeWidth={1.5} />}
+                    {lm.style.markerEnd === 'hollow-triangle' && <polygon points="0 0, 10 5, 0 10" fill="white" stroke={lm.style.stroke} strokeWidth={1.5} />}
+                  </marker>
+                )}
+                {lm.style.markerStart && (
+                  <marker id={`marker-start-${type}`}
+                    markerWidth={16} markerHeight={10} refX={0} refY={5}
+                    orient="auto-start-reverse" markerUnits="userSpaceOnUse">
+                    {lm.style.markerStart === 'filled-diamond' && <polygon points="0 5, 8 0, 16 5, 8 10" fill={lm.style.stroke} stroke={lm.style.stroke} strokeWidth={1} />}
+                    {lm.style.markerStart === 'hollow-diamond' && <polygon points="0 5, 8 0, 16 5, 8 10" fill="white" stroke={lm.style.stroke} strokeWidth={1.5} />}
+                  </marker>
+                )}
+              </React.Fragment>
+            );
+          })}
         </defs>
 
         <g id="canvas-group" transform={`translate(${pan.x},${pan.y}) scale(${zoom})`}>

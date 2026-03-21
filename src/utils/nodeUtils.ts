@@ -1,5 +1,5 @@
 import type { NodeData, EdgeData } from '../types';
-import { META } from '../meta/bpmn';
+import { META } from '../meta/registry';
 import { hitNode } from './geometry';
 
 export function getChildren(nodes: Record<string, NodeData>, parentId: string): NodeData[] {

@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import type { NodeData, EdgeData } from '../types';
-import { META } from '../meta/bpmn';
+import { META, DIAGRAM_REGISTRY, setActiveMeta } from '../meta/registry';
 import { allDescendants } from '../utils/nodeUtils';
 import { autoLayout } from '../utils/layout';
 
@@ -27,6 +27,7 @@ interface DiagramState {
   redoStack: string[];
   helpOpen: boolean;
   statusMsg: string;
+  diagramType: string;
 
   // Actions
   pushUndo: () => void;
@@ -53,6 +54,7 @@ interface DiagramState {
   exportDiagram: () => string;
   clearAll: () => void;
   loadSample: () => void;
+  switchDiagramType: (typeId: string) => void;
   toggleHelp: () => void;
   setStatus: (msg: string, ms?: number) => void;
   genId: () => string;
@@ -87,6 +89,7 @@ export const useDiagramStore = create<DiagramState>((set, get) => ({
   redoStack: [],
   helpOpen: false,
   statusMsg: 'Ready',
+  diagramType: 'bpmn',
 
   genId() {
     const id = 'n' + get().nextId;
@@ -357,53 +360,29 @@ export const useDiagramStore = create<DiagramState>((set, get) => ({
   },
 
   loadSample() {
-    const nodes: Record<string, NodeData> = {};
-    const edges: Record<string, EdgeData> = {};
+    const s = get();
+    const config = DIAGRAM_REGISTRY.find(d => d.id === s.diagramType) ?? DIAGRAM_REGISTRY[0];
+    const { nodes, edges, nextId } = config.sample();
+    set({ nodes, edges, nextId, selected: null, selectedType: null, selectionSet: new Set<string>(), undoStack: [], redoStack: [] });
+  },
 
-    function add(id: string, type: string, x: number, y: number, label = '', parentId: string | null = null, w?: number, h?: number) {
-      const b = META.nodeTypes[type].behavior;
-      nodes[id] = { id, type, label, x, y, w: w ?? b.defaultW, h: h ?? b.defaultH, parentId };
-    }
-    function edge(id: string, type: string, src: string, tgt: string, label = '') {
-      edges[id] = { id, type, label, sourceId: src, targetId: tgt };
-    }
-
-    add('sys1', 'System', 40, 40, 'Order Management System', null, 800, 430);
-    add('proc1', 'Process', 70, 105, 'Order Fulfillment', 'sys1', 490, 310);
-    add('proc2', 'Process', 590, 105, 'Billing', 'sys1', 215, 200);
-
-    add('s1',  'StartEvent', 100, 225, '', 'proc1');
-    add('t1',  'Task',       185, 218, 'Validate Order', 'proc1');
-    add('d1',  'Decision',   340, 220, 'In Stock?', 'proc1');
-    add('t2',  'Task',       440, 180, 'Ship Order', 'proc1');
-    add('t3',  'Task',       440, 278, 'Back Order', 'proc1');
-    add('e1',  'EndEvent',   510, 340, '', 'proc1');
-    add('sp1', 'SubProcess', 185, 310, 'Payment Processing', 'proc1', 200, 80);
-
-    add('t4', 'Task', 608, 160, 'Generate Invoice', 'proc2');
-    add('t5', 'Task', 608, 248, 'Send Receipt', 'proc2');
-
-    add('ds1',  'DataStore',     50,  510, 'Orders DB');
-    add('ds2',  'DataStore',    175,  510, 'Inventory');
-    add('ext1', 'ExternalEntity', 660, 510, 'Customer');
-
-    edge('e_s1t1',  'SequenceFlow', 's1',  't1');
-    edge('e_t1d1',  'SequenceFlow', 't1',  'd1');
-    edge('e_d1t2',  'SequenceFlow', 'd1',  't2', 'Yes');
-    edge('e_d1t3',  'SequenceFlow', 'd1',  't3', 'No');
-    edge('e_t4t5',  'SequenceFlow', 't4',  't5');
-
-    edge('e_t1ds1',  'DataFlow', 't1',  'ds1', 'read');
-    edge('e_t2ds2',  'DataFlow', 't2',  'ds2', 'update');
-    edge('e_sp1ds1', 'DataFlow', 'sp1', 'ds1');
-    edge('e_t5ext1', 'DataFlow', 't5',  'ext1', 'receipt');
-
-    edge('e_p1p2',   'MessageFlow', 'proc1', 'proc2', 'order confirmed');
-    edge('e_ext1p1', 'MessageFlow', 'ext1',  'proc1', 'new order');
-
-    edge('e_dep1', 'Dependency', 'proc1', 'proc2');
-
-    set({ nodes, edges, nextId: 200, selected: null, selectedType: null, selectionSet: new Set<string>() });
+  switchDiagramType(typeId) {
+    const config = DIAGRAM_REGISTRY.find(d => d.id === typeId);
+    if (!config) return;
+    setActiveMeta(config.meta);
+    const { nodes, edges, nextId } = config.sample();
+    set({
+      diagramType: typeId,
+      nodes,
+      edges,
+      nextId,
+      selected: null,
+      selectedType: null,
+      selectionSet: new Set<string>(),
+      undoStack: [],
+      redoStack: [],
+      activeLinkType: Object.keys(config.meta.linkTypes)[0],
+    });
   },
 
   toggleHelp() {

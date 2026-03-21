@@ -1,6 +1,6 @@
 import React from 'react';
 import type { NodeData, NodeTypeDef } from '../../types';
-import { META } from '../../meta/bpmn';
+import { META } from '../../meta/registry';
 import { portPositions } from '../../utils/geometry';
 
 interface NodeShapeProps {

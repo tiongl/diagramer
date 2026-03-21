@@ -1,6 +1,6 @@
 import React from 'react';
 import type { NodeData } from '../../types';
-import { META } from '../../meta/bpmn';
+import { META } from '../../meta/registry';
 
 interface HighlightLayerProps {
   nodes: Record<string, NodeData>;

@@ -52,7 +52,8 @@ const EdgeShape: React.FC<EdgeShapeProps> = ({
         stroke={ls.stroke} strokeWidth={strokeW}
         fill="none"
         strokeDasharray={ls.strokeDash === 'none' ? undefined : ls.strokeDash}
-        markerEnd={`url(#marker-${edge.type})`}
+        markerEnd={ls.markerEnd !== 'none' ? `url(#marker-${edge.type})` : undefined}
+        markerStart={ls.markerStart ? `url(#marker-start-${edge.type})` : undefined}
         style={{ pointerEvents: 'none' }}
       />
 

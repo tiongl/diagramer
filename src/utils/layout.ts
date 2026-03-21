@@ -15,7 +15,7 @@
 
 import Dagre from '@dagrejs/dagre';
 import type { NodeData, EdgeData } from '../types';
-import { META } from '../meta/bpmn';
+import { META } from '../meta/registry';
 
 const PAD      = 20;   // inner padding inside every container
 const RANK_SEP = 60;   // dagre: spacing between rank layers

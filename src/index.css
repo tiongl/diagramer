@@ -109,3 +109,21 @@ code {
   padding: 4px 8px;
   background: var(--code-bg);
 }
+
+.diagram-type-select {
+  background: rgba(255,255,255,0.1);
+  border: 1px solid rgba(255,255,255,0.25);
+  border-radius: 6px;
+  color: white;
+  font-size: 12px;
+  padding: 4px 8px;
+  cursor: pointer;
+  height: 28px;
+}
+.diagram-type-select:hover {
+  background: rgba(255,255,255,0.18);
+}
+.diagram-type-select option {
+  background: #1e293b;
+  color: white;
+}

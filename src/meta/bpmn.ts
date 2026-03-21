@@ -1,6 +1,6 @@
 import type { MetaModel } from '../types';
 
-export const META: MetaModel = {
+export const bpmnMeta: MetaModel = {
   info: {
     name: 'BPMN Process Diagram',
     version: '1.0',
@@ -218,3 +218,5 @@ export const META: MetaModel = {
     gridSize: 8,
   },
 };
+
+export { bpmnMeta as META };

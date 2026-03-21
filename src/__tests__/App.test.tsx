@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import App from '../App';
 import { useDiagramStore } from '../store/diagramStore';
-import { META } from '../meta/bpmn';
+import { META } from '../meta/registry';
 
 beforeEach(() => {
   useDiagramStore.setState({
@@ -20,6 +20,7 @@ beforeEach(() => {
     zoom: 1,
     helpOpen: false,
     statusMsg: 'Ready',
+    diagramType: 'bpmn',
   });
 });
 

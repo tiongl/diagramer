@@ -52,7 +52,8 @@ export interface LinkStyle {
   stroke: string;
   strokeWidth: number;
   strokeDash: string;
-  markerEnd: 'filled' | 'open' | 'none';
+  markerEnd: 'filled' | 'open' | 'hollow-triangle' | 'none';
+  markerStart?: 'hollow-diamond' | 'filled-diamond';
   labelBg?: string;
 }
 

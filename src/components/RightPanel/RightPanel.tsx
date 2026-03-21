@@ -1,6 +1,6 @@
 import React from 'react';
 import { useDiagramStore } from '../../store/diagramStore';
-import { META } from '../../meta/bpmn';
+import { META } from '../../meta/registry';
 import { getChildren } from '../../utils/nodeUtils';
 
 const RightPanel: React.FC = () => {

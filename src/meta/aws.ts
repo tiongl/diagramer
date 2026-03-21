@@ -259,16 +259,11 @@ export const awsMeta: MetaModel = {
     },
   },
 
-  // Only services that make sense at the canvas root (not VPC-resident resources)
+  // Only AWSAccount or Region may exist at the canvas root.
+  // Everything else (VPC, Subnet, EC2, S3, Lambda, …) must live inside a proper container.
+  // If a resource is dragged outside all valid containers the move is reverted automatically.
   canvasRules: {
-    rootCanContain: [
-      'AWSAccount', 'Region', 'VPC',
-      'CloudFront', 'Route53', 'APIGateway',
-      'S3Bucket', 'EFS',
-      'DynamoDBTable', 'LambdaFunction',
-      'SQSQueue', 'SNSTopic', 'EventBridge', 'KinesisStream',
-      'IAMRole', 'CloudWatch',
-    ],
+    rootCanContain: ['AWSAccount', 'Region'],
     gridSize: 8,
   },
 };

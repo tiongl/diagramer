@@ -34,10 +34,14 @@ const Canvas: React.FC = () => {
   const selectionSet: Set<string> = rawSS instanceof Set ? rawSS : new Set<string>();
 
   // Pre-compute all edge paths with overlap prevention (port fan-out + segment bundling)
-  const edgePaths = useMemo(
-    () => computeAllEdgePaths(edges, nodes, edgeRouting),
-    [edges, nodes, edgeRouting],
-  );
+  const edgePaths = useMemo(() => {
+    try {
+      return computeAllEdgePaths(edges, nodes, edgeRouting);
+    } catch (err) {
+      console.error('[Canvas] computeAllEdgePaths failed:', err);
+      return new Map<string, { path: string; mid: { x: number; y: number } }>();
+    }
+  }, [edges, nodes, edgeRouting]);
 
   const wrapRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);

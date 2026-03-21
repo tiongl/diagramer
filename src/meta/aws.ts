@@ -259,5 +259,16 @@ export const awsMeta: MetaModel = {
     },
   },
 
-  canvasRules: { rootCanContain: ALL_NODES, gridSize: 8 },
+  // Only services that make sense at the canvas root (not VPC-resident resources)
+  canvasRules: {
+    rootCanContain: [
+      'AWSAccount', 'Region', 'VPC',
+      'CloudFront', 'Route53', 'APIGateway',
+      'S3Bucket', 'EFS',
+      'DynamoDBTable', 'LambdaFunction',
+      'SQSQueue', 'SNSTopic', 'EventBridge', 'KinesisStream',
+      'IAMRole', 'CloudWatch',
+    ],
+    gridSize: 8,
+  },
 };

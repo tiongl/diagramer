@@ -36,6 +36,8 @@ const Canvas: React.FC = () => {
   const svgRef = useRef<SVGSVGElement>(null);
   const dragRef = useRef<DragState | null>(null);
   const paletteDragTypeRef = useRef<string | null>(null);
+  // Auto-scroll state: tracks current mouse position and active RAF id
+  const scrollStateRef = useRef<{ rafId: number | null; mx: number; my: number }>({ rafId: null, mx: 0, my: 0 });
 
   const [connectPreview, setConnectPreview] = useState<ConnectPreview | null>(null);
   const [rubberband, setRubberband] = useState<Rubberband | null>(null);
@@ -68,6 +70,76 @@ const Canvas: React.FC = () => {
       })
       .map(n => n.id);
   }
+
+  // ── Auto-scroll loop: pans the canvas when dragging near the edge ────────
+  function stopScrollLoop() {
+    if (scrollStateRef.current.rafId !== null) {
+      cancelAnimationFrame(scrollStateRef.current.rafId);
+      scrollStateRef.current.rafId = null;
+    }
+  }
+
+  function startScrollLoop() {
+    stopScrollLoop();
+    const ZONE = 64;       // px from edge to start scrolling
+    const MAX_SPEED = 14;  // max px per frame
+
+    const tick = () => {
+      const d = dragRef.current;
+      if (!d || d.kind !== 'move') { scrollStateRef.current.rafId = null; return; }
+
+      const wrap = wrapRef.current;
+      const svgEl = svgRef.current;
+      if (!wrap || !svgEl) { scrollStateRef.current.rafId = requestAnimationFrame(tick); return; }
+
+      const rect = wrap.getBoundingClientRect();
+      const { mx, my } = scrollStateRef.current;
+
+      // Only auto-scroll while pointer is inside the canvas wrapper
+      let sdx = 0, sdy = 0;
+      if (mx >= rect.left && mx <= rect.right && my >= rect.top && my <= rect.bottom) {
+        const ease = (dist: number) => MAX_SPEED * (1 - dist / ZONE);
+        if (mx < rect.left + ZONE) sdx = -ease(mx - rect.left);
+        if (mx > rect.right - ZONE) sdx =  ease(rect.right - mx);
+        if (my < rect.top + ZONE)   sdy = -ease(my - rect.top);
+        if (my > rect.bottom - ZONE) sdy =  ease(rect.bottom - my);
+      }
+      sdx = Math.round(sdx);
+      sdy = Math.round(sdy);
+
+      if (sdx !== 0 || sdy !== 0) {
+        const state = useDiagramStore.getState();
+        const curPan  = state.pan;
+        const curZoom = state.zoom;
+        const newPan = { x: curPan.x + sdx, y: curPan.y + sdy };
+        state.setPan(newPan);
+
+        // Recompute canvas-space coords from the current mouse position with the new pan,
+        // then update dragged node(s) so they follow the cursor as the canvas scrolls.
+        const svgRect = svgEl.getBoundingClientRect();
+        const ptx = (mx - svgRect.left - newPan.x) / curZoom;
+        const pty = (my - svgRect.top  - newPan.y) / curZoom;
+        const dx = ptx - d.startX;
+        const dy = pty - d.startY;
+        const gs = META.canvasRules.gridSize;
+        const newX = snapToGrid(d.origX + dx, gs);
+        const newY = snapToGrid(d.origY + dy, gs);
+        const updates = [
+          { id: d.nodeId, x: newX, y: newY },
+          ...d.childOffsets.map(co => ({ id: co.id, x: newX + co.dx, y: newY + co.dy })),
+          ...d.batchOffsets.map(co => ({ id: co.id, x: newX + co.dx, y: newY + co.dy })),
+        ];
+        state.batchSetNodePos(updates);
+      }
+
+      scrollStateRef.current.rafId = requestAnimationFrame(tick);
+    };
+    scrollStateRef.current.rafId = requestAnimationFrame(tick);
+  }
+
+  // Cleanup RAF on unmount
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => () => stopScrollLoop(), []);
 
   // ── Mouse Down ──────────────────────────────────────────────────────────
   const onMouseDown = useCallback((e: React.MouseEvent<SVGSVGElement>) => {
@@ -187,6 +259,9 @@ const Canvas: React.FC = () => {
         hasMoved: false, escaping: false,
         invalidDrop: false, hoverTarget: null,
       };
+      scrollStateRef.current.mx = e.clientX;
+      scrollStateRef.current.my = e.clientY;
+      startScrollLoop();
 
       const validIds = getValidContainerIds(node.type, nodeId);
       setHighlightValidIds(validIds);
@@ -291,6 +366,8 @@ const Canvas: React.FC = () => {
     }
 
     if (d.kind === 'move') {
+      scrollStateRef.current.mx = e.clientX;
+      scrollStateRef.current.my = e.clientY;
       const pt = clientToCanvas(e.clientX, e.clientY);
       const dx = pt.x - d.startX, dy = pt.y - d.startY;
       if (Math.abs(dx) > 2 || Math.abs(dy) > 2) d.hasMoved = true;
@@ -400,6 +477,7 @@ const Canvas: React.FC = () => {
     }
 
     if (d.kind === 'move') {
+      stopScrollLoop();
       setHighlightValidIds([]);
       setHighlightActiveId(null);
 

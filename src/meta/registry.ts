@@ -182,7 +182,6 @@ function awsSample() {
   // ── Data-tier resources ────────────────────────────────────────────────
   n('rds',   'RDSInstance',   730, 370, 'RDS MySQL',      'data');
   n('cache', 'ElastiCache',   870, 370, 'Redis Cache',    'data');
-  n('dynamo','DynamoDBTable',  730, 470, 'Sessions Table', 'data');
 
   // ── Messaging resources ────────────────────────────────────────────────
   n('sqs',  'SQSQueue',       360, 600, 'Job Queue',      'msg');
@@ -190,11 +189,12 @@ function awsSample() {
   n('eb',   'EventBridge',    660, 600, 'Event Bus',      'msg');
 
   // ── Regional resources (outside VPC) ──────────────────────────────────
-  n('cf',   'CloudFront',     70,  160, 'CDN',            'region');
-  n('r53',  'Route53',        70,  280, 'Route 53',       'region');
-  n('s3',   'S3Bucket',       70,  390, 'Static Assets',  'region');
-  n('cw',   'CloudWatch',     70,  510, 'CloudWatch',     'region');
-  n('iam',  'IAMRole',        70,  600, 'App Role',       'region');
+  n('cf',     'CloudFront',    70,  160, 'CDN',            'region');
+  n('r53',    'Route53',       70,  280, 'Route 53',       'region');
+  n('s3',     'S3Bucket',      70,  390, 'Static Assets',  'region');
+  n('dynamo', 'DynamoDBTable', 70,  470, 'Sessions Table', 'region');  // DynamoDB is regional, not VPC-resident
+  n('cw',     'CloudWatch',    70,  560, 'CloudWatch',     'region');
+  n('iam',    'IAMRole',       70,  640, 'App Role',       'region');
 
   // ── Edges ──────────────────────────────────────────────────────────────
   e('e1',  'Traffic',   'r53',   'cf',    'DNS');

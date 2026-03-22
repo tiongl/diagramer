@@ -129,6 +129,13 @@ code {
 }
 
 /* ── React Flow integration ─────────────────────────────────── */
+/* Put the edge SVG layer above container nodes (z-index 0–99) but
+   below leaf nodes (z-index 1000+). Container nodes cover edges by
+   default because the HTML node layer is in front of the SVG edge layer;
+   this z-index corrects that layering. */
+.react-flow__edges {
+  z-index: 100;
+}
 .react-flow__node:hover .react-flow__handle {
   opacity: 1 !important;
 }

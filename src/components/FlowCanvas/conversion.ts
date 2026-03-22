@@ -1,5 +1,6 @@
 import type { Node, Edge } from '@xyflow/react';
 import type { NodeData, EdgeData } from '../../types';
+import { META } from '../../meta/registry';
 
 export interface DiagramNodeData extends Record<string, unknown> {
   nodeData: NodeData;
@@ -14,15 +15,24 @@ function nodeDepth(nodes: Record<string, NodeData>, id: string, d = 0): number {
 }
 
 export function nodesToRF(nodes: Record<string, NodeData>): Node<DiagramNodeData>[] {
-  return Object.values(nodes).map(n => ({
-    id: n.id,
-    type: 'diagram',
-    position: { x: n.x, y: n.y },
-    data: { nodeData: n },
-    width: n.w,
-    height: n.h,
-    style: { width: n.w, height: n.h, zIndex: nodeDepth(nodes, n.id) },
-  }));
+  return Object.values(nodes).map(n => {
+    const meta = META.nodeTypes[n.type];
+    const isContainer = meta?.style?.shape === 'container';
+    const depth = nodeDepth(nodes, n.id);
+    // Containers get low z-index (depth), leaf nodes get high z-index (1000+depth).
+    // The edge SVG layer is set to z-index:100 via CSS, making edges visible
+    // above container backgrounds but below leaf nodes.
+    const zIndex = isContainer ? depth : 1000 + depth;
+    return {
+      id: n.id,
+      type: 'diagram',
+      position: { x: n.x, y: n.y },
+      data: { nodeData: n },
+      measured: { width: n.w, height: n.h },
+      style: { width: n.w, height: n.h },
+      zIndex,
+    };
+  });
 }
 
 export function edgesToRF(edges: Record<string, EdgeData>): Edge<DiagramEdgeData>[] {

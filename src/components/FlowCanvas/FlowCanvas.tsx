@@ -1,8 +1,8 @@
-import React, { useCallback, useRef, useEffect, useMemo, memo } from 'react';
+import React, { useCallback, useRef, useEffect, memo } from 'react';
 import {
   ReactFlow, ReactFlowProvider, Background, Controls, MiniMap,
   BackgroundVariant, ConnectionMode, useReactFlow, useViewport,
-  useNodesState, applyNodeChanges,
+  useNodesState, useEdgesState,
   type Connection, type NodeChange, type EdgeChange, type Node, type Edge,
   type NodeTypes, type EdgeTypes, type IsValidConnection,
 } from '@xyflow/react';
@@ -17,9 +17,6 @@ import DiagramNode from './DiagramNode';
 import DiagramEdge from './DiagramEdge';
 import MarkerDefs from './MarkerDefs';
 
-// suppress unused import warning — applyNodeChanges kept for potential future use
-void applyNodeChanges;
-
 const nodeTypes: NodeTypes = { diagram: DiagramNode as NodeTypes[string] };
 const edgeTypes: EdgeTypes = { diagram: DiagramEdge as EdgeTypes[string] };
 
@@ -31,15 +28,16 @@ const FlowCanvasInner: React.FC = () => {
   // RF nodes: local state for smooth drag. Synced from store on external changes.
   const [rfNodes, setRfNodes, onRFNodesChange] = useNodesState<Node<DiagramNodeData>>([]);
 
-  // RF edges: fully derived from store — edges have no local position state.
-  const rfEdges = useMemo(
-    () => edgesToRF(store.edges, store.selected, store.selectedType),
-    [store.edges, store.selected, store.selectedType],
-  );
+  // RF edges: local state kept in sync with store. Must use useEdgesState so
+  // applyEdgeChanges can be called in onEdgesChange — required by RF v12 controlled mode.
+  const [rfEdges, setRfEdges, onRFEdgesChange] = useEdgesState<Edge<DiagramEdgeData>>([]);
 
   // Ref to track the last store.nodes we synced FROM, to skip redundant re-syncs
   // after our own store writes (drag stop, delete, etc.)
   const syncedNodesRef = useRef<Record<string, import('../../types').NodeData> | null>(null);
+
+  // Same pattern for edges: track last synced store.edges reference
+  const syncedEdgesRef = useRef<Record<string, import('../../types').EdgeData> | null>(null);
 
   // Ephemeral drag-children state (ref is correct: no re-renders needed during drag)
   const dragChildrenRef = useRef<Array<{ id: string; dx: number; dy: number }>>([]);
@@ -60,9 +58,18 @@ const FlowCanvasInner: React.FC = () => {
     setRfNodes(nodesToRF(store.nodes, store.selected, store.selectionSet));
   }, [store.nodes]);
 
-  // After writing to the store from RF events, mark as synced so the above effect skips
+  // Sync store.edges → RF (same skip-if-own-write pattern)
+  useEffect(() => {
+    if (store.edges === syncedEdgesRef.current) return;
+    syncedEdgesRef.current = store.edges;
+    setRfEdges(edgesToRF(store.edges, store.selected, store.selectedType));
+  }, [store.edges, store.selected, store.selectedType]);
+
+  // After writing to the store from RF events, mark as synced so the above effects skip
   const markSynced = useCallback(() => {
-    syncedNodesRef.current = useDiagramStore.getState().nodes;
+    const st = useDiagramStore.getState();
+    syncedNodesRef.current = st.nodes;
+    syncedEdgesRef.current = st.edges;
   }, []);
 
   // Handle node changes from RF (selection, dimensions, drag positions, delete)
@@ -85,16 +92,21 @@ const FlowCanvasInner: React.FC = () => {
 
   // Handle edge changes from RF (selection, delete)
   const handleEdgesChange = useCallback((changes: EdgeChange[]) => {
+    // Apply all changes to local RF state — required by RF v12 controlled mode
+    onRFEdgesChange(changes.filter(c => c.type !== 'remove') as EdgeChange<Edge<DiagramEdgeData>>[]);
+
     for (const c of changes) {
       if (c.type === 'select') {
         if (c.selected) store.setSelected(c.id, 'edge');
         else if (store.selected === c.id) store.setSelected(null, null);
+        markSynced();
       }
       if (c.type === 'remove') {
         store.deleteEdge(c.id);
+        markSynced();
       }
     }
-  }, [store]);
+  }, [onRFEdgesChange, store, markSynced]);
 
   // Drag start: record children offsets so we can move them with the container
   const onNodeDragStart = useCallback((_: React.MouseEvent, node: Node) => {
@@ -184,8 +196,8 @@ const FlowCanvasInner: React.FC = () => {
       h: meta.behavior.defaultH,
       parentId: null,
     });
-    markSynced();
-  }, [store, rfInstance, markSynced]);
+    // Do NOT call markSynced here — the new node must sync to RF via the effect
+  }, [store, rfInstance]);
 
   const onDragOver = useCallback((e: React.DragEvent) => {
     e.preventDefault();

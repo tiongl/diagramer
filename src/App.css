@@ -126,3 +126,36 @@ body {
 .hl-active .hl-ring { stroke-width: 3; }
 .hl-active .hl-fill { opacity: 0.14; }
 .multi-sel-ring { pointer-events: none; }
+
+/* ── React Flow integration ─────────────────────────────────── */
+/* Put the edge SVG layer above container nodes (z-index 0–99) but
+   below leaf nodes (z-index 1000+). Container nodes cover edges by
+   default because the HTML node layer is in front of the SVG edge layer;
+   this z-index corrects that layering. */
+.react-flow__edges {
+  z-index: 100;
+}
+.react-flow__node:hover .react-flow__handle {
+  opacity: 1 !important;
+}
+.react-flow__handle {
+  opacity: 0;
+  transition: opacity 0.15s;
+  width: 10px !important;
+  height: 10px !important;
+  background: #6366f1 !important;
+  border: 2px solid white !important;
+  min-width: unset;
+  min-height: unset;
+}
+.react-flow__node {
+  border: none !important;
+  background: transparent !important;
+  padding: 0 !important;
+}
+.react-flow__node.selected {
+  box-shadow: none !important;
+}
+.react-flow__edge-path {
+  cursor: pointer;
+}

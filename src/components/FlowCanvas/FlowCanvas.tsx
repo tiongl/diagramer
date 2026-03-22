@@ -255,7 +255,6 @@ const FlowCanvasInner: React.FC = () => {
         multiSelectionKeyCode="Control"
         selectionKeyCode="Shift"
         zoomOnDoubleClick={false}
-        elevateNodesOnSelect
       >
         <Background variant={BackgroundVariant.Dots} gap={16} size={1} color="#cbd5e1" />
         <Controls />

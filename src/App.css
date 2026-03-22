@@ -77,10 +77,7 @@ body {
 .canvas-wrap {
   flex: 1; position: relative; overflow: hidden;
   background-color: #f8fafc;
-  background-image: radial-gradient(circle, #cbd5e1 1px, transparent 1px);
-  background-size: 24px 24px;
 }
-.canvas-wrap svg { width: 100%; height: 100%; display: block; }
 .canvas-wrap.connecting { cursor: crosshair; }
 .canvas-wrap.panning { cursor: grabbing; }
 .right-panel {

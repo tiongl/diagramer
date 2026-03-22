@@ -58,7 +58,6 @@ const DiagramNode = memo(({ data, selected }: NodeProps<Node<DiagramNodeData>>) 
           background: s.fill,
           boxSizing: 'border-box',
           position: 'relative',
-          overflow: 'hidden',
         }}>
           <div style={{
             height: (s.headerHeight ?? 26) + 'px',
@@ -109,9 +108,13 @@ const DiagramNode = memo(({ data, selected }: NodeProps<Node<DiagramNodeData>>) 
   if (s.shape === 'diamond') {
     return (
       <div style={{ position: 'relative', width: '100%', height: '100%' }}>
-        <svg style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', overflow: 'visible', pointerEvents: 'none' }}>
+        <svg
+          viewBox="0 0 100 100"
+          preserveAspectRatio="none"
+          style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', overflow: 'visible', pointerEvents: 'none' }}
+        >
           <polygon
-            points={`${nodeData.w/2},0 ${nodeData.w},${nodeData.h/2} ${nodeData.w/2},${nodeData.h} 0,${nodeData.h/2}`}
+            points="50,0 100,50 50,100 0,50"
             fill={s.fill}
             stroke={s.stroke}
             strokeWidth={s.strokeWidth}

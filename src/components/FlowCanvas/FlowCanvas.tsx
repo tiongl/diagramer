@@ -1,8 +1,8 @@
-import React, { useCallback, useRef, useEffect, memo } from 'react';
+import React, { useCallback, useRef, useEffect, useMemo, memo } from 'react';
 import {
   ReactFlow, ReactFlowProvider, Background, Controls, MiniMap,
   BackgroundVariant, ConnectionMode, useReactFlow, useViewport,
-  useNodesState, useEdgesState, applyNodeChanges, applyEdgeChanges,
+  useNodesState, applyNodeChanges,
   type Connection, type NodeChange, type EdgeChange, type Node, type Edge,
   type NodeTypes, type EdgeTypes, type IsValidConnection,
 } from '@xyflow/react';
@@ -17,6 +17,9 @@ import DiagramNode from './DiagramNode';
 import DiagramEdge from './DiagramEdge';
 import MarkerDefs from './MarkerDefs';
 
+// suppress unused import warning — applyNodeChanges kept for potential future use
+void applyNodeChanges;
+
 const nodeTypes: NodeTypes = { diagram: DiagramNode as NodeTypes[string] };
 const edgeTypes: EdgeTypes = { diagram: DiagramEdge as EdgeTypes[string] };
 
@@ -25,79 +28,75 @@ const FlowCanvasInner: React.FC = () => {
   const rfInstance = useReactFlow();
   const { zoom } = useViewport();
 
+  // RF nodes: local state for smooth drag. Synced from store on external changes.
   const [rfNodes, setRfNodes, onRFNodesChange] = useNodesState<Node<DiagramNodeData>>([]);
-  const [rfEdges, setRfEdges, onRFEdgesChange] = useEdgesState<Edge<DiagramEdgeData>>([]);
 
-  // suppress unused warnings — these are intentionally replaced by custom handlers
-  void onRFNodesChange;
-  void onRFEdgesChange;
+  // RF edges: fully derived from store — edges have no local position state.
+  const rfEdges = useMemo(
+    () => edgesToRF(store.edges, store.selected, store.selectedType),
+    [store.edges, store.selected, store.selectedType],
+  );
 
-  const storeNodesRef = useRef(store.nodes);
-  const storeEdgesRef = useRef(store.edges);
+  // Ref to track the last store.nodes we synced FROM, to skip redundant re-syncs
+  // after our own store writes (drag stop, delete, etc.)
+  const syncedNodesRef = useRef<Record<string, import('../../types').NodeData> | null>(null);
+
+  // Ephemeral drag-children state (ref is correct: no re-renders needed during drag)
   const dragChildrenRef = useRef<Array<{ id: string; dx: number; dy: number }>>([]);
 
   // Sync zoom to store
   useEffect(() => { store.setZoom(zoom); }, [zoom]);
 
-  // Initialize on mount and diagram type switch
+  // Fit view on diagram type switch
   useEffect(() => {
-    storeNodesRef.current = store.nodes;
-    storeEdgesRef.current = store.edges;
-    setRfNodes(nodesToRF(store.nodes));
-    setRfEdges(edgesToRF(store.edges));
     setTimeout(() => rfInstance.fitView({ padding: 0.1 }), 50);
   }, [store.diagramType]);
 
-  // Sync external store changes (undo/redo, import, relayout) to RF
+  // Sync store.nodes → RF (fires on undo/redo/layout/diagram-switch/import)
+  // Skips updates that WE triggered (drag stop, delete, etc.) via syncedNodesRef
   useEffect(() => {
-    if (store.nodes !== storeNodesRef.current) {
-      storeNodesRef.current = store.nodes;
-      setRfNodes(nodesToRF(store.nodes));
-    }
+    if (store.nodes === syncedNodesRef.current) return;
+    syncedNodesRef.current = store.nodes;
+    setRfNodes(nodesToRF(store.nodes, store.selected, store.selectionSet));
   }, [store.nodes]);
 
-  useEffect(() => {
-    if (store.edges !== storeEdgesRef.current) {
-      storeEdgesRef.current = store.edges;
-      setRfEdges(edgesToRF(store.edges));
-    }
-  }, [store.edges]);
+  // After writing to the store from RF events, mark as synced so the above effect skips
+  const markSynced = useCallback(() => {
+    syncedNodesRef.current = useDiagramStore.getState().nodes;
+  }, []);
 
-  // Handle node changes from RF
+  // Handle node changes from RF (selection, dimensions, drag positions, delete)
   const handleNodesChange = useCallback((changes: NodeChange[]) => {
-    const safeChanges = changes.filter(c => c.type !== 'remove');
-    setRfNodes(nds => applyNodeChanges(safeChanges, nds) as Node<DiagramNodeData>[]);
+    // Apply all changes to local RF state (handles drag positions, dimensions, selection visuals)
+    onRFNodesChange(changes.filter(c => c.type !== 'remove') as NodeChange<Node<DiagramNodeData>>[]);
 
     for (const c of changes) {
       if (c.type === 'select') {
         if (c.selected) store.setSelected(c.id, 'node');
         else if (store.selected === c.id) store.setSelected(null, null);
+        markSynced();
       }
       if (c.type === 'remove') {
-        storeNodesRef.current = {};
         store.deleteNode(c.id);
+        markSynced();
       }
     }
-  }, [store]);
+  }, [onRFNodesChange, store, markSynced]);
 
-  // Handle edge changes from RF
+  // Handle edge changes from RF (selection, delete)
   const handleEdgesChange = useCallback((changes: EdgeChange[]) => {
-    const safeChanges = changes.filter(c => c.type !== 'remove');
-    setRfEdges(eds => applyEdgeChanges(safeChanges, eds) as Edge<DiagramEdgeData>[]);
-
     for (const c of changes) {
       if (c.type === 'select') {
         if (c.selected) store.setSelected(c.id, 'edge');
         else if (store.selected === c.id) store.setSelected(null, null);
       }
       if (c.type === 'remove') {
-        storeEdgesRef.current = {};
         store.deleteEdge(c.id);
       }
     }
   }, [store]);
 
-  // Drag start: record children offsets for container drag
+  // Drag start: record children offsets so we can move them with the container
   const onNodeDragStart = useCallback((_: React.MouseEvent, node: Node) => {
     const storeNode = store.nodes[node.id];
     if (!storeNode) return;
@@ -109,61 +108,50 @@ const FlowCanvasInner: React.FC = () => {
     }));
   }, [store.nodes]);
 
-  // Drag: move children with container
+  // Drag: visually move children with container (RF doesn't know about our parent-child)
   const onNodeDrag = useCallback((_: React.MouseEvent, node: Node) => {
     if (dragChildrenRef.current.length === 0) return;
-    const nx = node.position.x, ny = node.position.y;
+    const { x: nx, y: ny } = node.position;
     setRfNodes(nds => nds.map(n => {
       const offset = dragChildrenRef.current.find(o => o.id === n.id);
-      if (!offset) return n;
-      return { ...n, position: { x: nx + offset.dx, y: ny + offset.dy } };
+      return offset ? { ...n, position: { x: nx + offset.dx, y: ny + offset.dy } } : n;
     }));
   }, []);
 
-  // Drag stop: sync positions to store, handle reparenting
-  const onNodeDragStop = useCallback((_: React.MouseEvent, draggedNode: Node) => {
+  // Drag stop: write all final positions to store
+  const onNodeDragStop = useCallback((_: React.MouseEvent, _node: Node) => {
     store.pushUndo();
-    const currentNodes = rfInstance.getNodes();
+    const currentRfNodes = rfInstance.getNodes();
 
-    const updates: Array<{ id: string; x: number; y: number }> = [];
-    updates.push({ id: draggedNode.id, x: draggedNode.position.x, y: draggedNode.position.y });
-    dragChildrenRef.current.forEach(({ id, dx, dy }) => {
-      updates.push({ id, x: draggedNode.position.x + dx, y: draggedNode.position.y + dy });
-    });
-
-    currentNodes.forEach(n => {
-      if (n.id !== draggedNode.id && !dragChildrenRef.current.find(o => o.id === n.id)) {
-        const sn = store.nodes[n.id];
-        if (sn && (sn.x !== n.position.x || sn.y !== n.position.y)) {
-          updates.push({ id: n.id, x: n.position.x, y: n.position.y });
-        }
-      }
-    });
+    // Collect positions for the dragged node + its children
+    const movedIds = new Set([_node.id, ...dragChildrenRef.current.map(c => c.id)]);
+    const updates = currentRfNodes
+      .filter(n => movedIds.has(n.id))
+      .map(n => ({ id: n.id, x: n.position.x, y: n.position.y }));
 
     store.batchSetNodePos(updates);
 
-    const nx = draggedNode.position.x, ny = draggedNode.position.y;
-    const storeNode = store.nodes[draggedNode.id];
+    // Handle reparenting for the dragged node
+    const storeNode = store.nodes[_node.id];
     if (storeNode) {
+      const { x: nx, y: ny } = _node.position;
       const cx = nx + storeNode.w / 2, cy = ny + storeNode.h / 2;
       const newParent = findDropTarget(
-        { ...store.nodes, [draggedNode.id]: { ...storeNode, x: nx, y: ny } },
-        storeNode.type, cx, cy, draggedNode.id
+        { ...store.nodes, [_node.id]: { ...storeNode, x: nx, y: ny } },
+        storeNode.type, cx, cy, _node.id,
       );
       if (newParent !== storeNode.parentId) {
-        store.setNodeParent(draggedNode.id, newParent);
+        store.setNodeParent(_node.id, newParent);
       }
     }
 
     dragChildrenRef.current = [];
-    storeNodesRef.current = useDiagramStore.getState().nodes;
-    storeEdgesRef.current = useDiagramStore.getState().edges;
-  }, [store, rfInstance]);
+    markSynced();
+  }, [store, rfInstance, markSynced]);
 
   // Connection validation
   const isValidConnection = useCallback<IsValidConnection<Edge<DiagramEdgeData>>>((connection) => {
-    const source = connection.source;
-    const target = connection.target;
+    const { source, target } = connection;
     if (!source || !target || source === target) return false;
     return canConnect(store.nodes, store.edges, store.activeLinkType, source, target).ok;
   }, [store]);
@@ -175,7 +163,6 @@ const FlowCanvasInner: React.FC = () => {
     if (result.ok) {
       const id = store.genEdgeId();
       store.addEdge({ id, type: store.activeLinkType, label: '', sourceId: source, targetId: target });
-      storeEdgesRef.current = useDiagramStore.getState().edges;
     } else {
       store.setStatus(`⚠ ${result.reason}`, 2500);
     }
@@ -189,44 +176,40 @@ const FlowCanvasInner: React.FC = () => {
     const position = rfInstance.screenToFlowPosition({ x: e.clientX, y: e.clientY });
     const meta = META.nodeTypes[nodeType];
     const id = store.genId();
-    const newNode = {
+    store.addNode({
       id, type: nodeType, label: meta.label,
       x: position.x - meta.behavior.defaultW / 2,
       y: position.y - meta.behavior.defaultH / 2,
       w: meta.behavior.defaultW,
       h: meta.behavior.defaultH,
       parentId: null,
-    };
-    store.addNode(newNode);
-    storeNodesRef.current = useDiagramStore.getState().nodes;
-    storeEdgesRef.current = useDiagramStore.getState().edges;
-  }, [store, rfInstance]);
+    });
+    markSynced();
+  }, [store, rfInstance, markSynced]);
 
   const onDragOver = useCallback((e: React.DragEvent) => {
     e.preventDefault();
     e.dataTransfer.dropEffect = 'copy';
   }, []);
 
-  // Double-click to edit labels
   const onNodeDoubleClick = useCallback((_: React.MouseEvent, node: Node) => {
     const current = store.nodes[node.id];
     const label = prompt('Edit label:', current?.label || '');
     if (label !== null) {
       store.updateNode(node.id, { label });
-      storeNodesRef.current = useDiagramStore.getState().nodes;
+      markSynced();
     }
-  }, [store]);
+  }, [store, markSynced]);
 
   const onEdgeDoubleClick = useCallback((_: React.MouseEvent, edge: Edge) => {
     const current = store.edges[edge.id];
     const label = prompt('Edit label:', current?.label || '');
     if (label !== null) {
       useDiagramStore.setState(st => ({
-        edges: { ...st.edges, [edge.id]: { ...st.edges[edge.id], label: label! } }
+        edges: { ...st.edges, [edge.id]: { ...st.edges[edge.id], label: label! } },
       }));
-      storeEdgesRef.current = useDiagramStore.getState().edges;
     }
-  }, [store]);
+  }, []);
 
   const onPaneClick = useCallback(() => {
     store.setSelected(null, null);
@@ -253,9 +236,9 @@ const FlowCanvasInner: React.FC = () => {
         onNodeDoubleClick={onNodeDoubleClick}
         onEdgeDoubleClick={onEdgeDoubleClick}
         onPaneClick={onPaneClick}
+        onInit={inst => { rfInstanceRef.current = inst as unknown as typeof rfInstanceRef.current; }}
         connectionMode={ConnectionMode.Loose}
         defaultViewport={{ x: 40, y: 40, zoom: 1 }}
-        onInit={inst => { rfInstanceRef.current = inst as unknown as typeof rfInstanceRef.current; }}
         deleteKeyCode={null}
         multiSelectionKeyCode="Control"
         selectionKeyCode="Shift"

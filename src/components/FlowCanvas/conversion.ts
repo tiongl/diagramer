@@ -14,7 +14,11 @@ function nodeDepth(nodes: Record<string, NodeData>, id: string, d = 0): number {
   return n?.parentId ? nodeDepth(nodes, n.parentId, d + 1) : d;
 }
 
-export function nodesToRF(nodes: Record<string, NodeData>): Node<DiagramNodeData>[] {
+export function nodesToRF(
+  nodes: Record<string, NodeData>,
+  selected: string | null,
+  selectionSet: Set<string>,
+): Node<DiagramNodeData>[] {
   return Object.values(nodes).map(n => {
     const meta = META.nodeTypes[n.type];
     const isContainer = meta?.style?.shape === 'container';
@@ -31,16 +35,22 @@ export function nodesToRF(nodes: Record<string, NodeData>): Node<DiagramNodeData
       measured: { width: n.w, height: n.h },
       style: { width: n.w, height: n.h },
       zIndex,
+      selected: selectionSet.has(n.id) || selected === n.id,
     };
   });
 }
 
-export function edgesToRF(edges: Record<string, EdgeData>): Edge<DiagramEdgeData>[] {
+export function edgesToRF(
+  edges: Record<string, EdgeData>,
+  selected: string | null,
+  selectedType: 'node' | 'edge' | null,
+): Edge<DiagramEdgeData>[] {
   return Object.values(edges).map(e => ({
     id: e.id,
     source: e.sourceId,
     target: e.targetId,
     type: 'diagram',
     data: { edgeData: e },
+    selected: selectedType === 'edge' && selected === e.id,
   }));
 }

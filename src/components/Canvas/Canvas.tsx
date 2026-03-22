@@ -10,6 +10,7 @@ import {
 import {
   renderOrder, findDropTarget, nodeAtPoint, allDescendants, canConnect,
 } from '../../utils/nodeUtils';
+import { relayoutSubtree } from '../../utils/layout';
 import NodeShape from './NodeShape';
 import EdgeShape from './EdgeShape';
 import HighlightLayer from './HighlightLayer';
@@ -373,6 +374,11 @@ const Canvas: React.FC = () => {
       }
 
       store.updateNode(d.nodeId, { x: newX, y: newY, w: newW, h: newH });
+
+      // Expand ancestor containers if the resized node now exceeds their bounds
+      if (nodes[d.nodeId]?.parentId) {
+        store.expandAncestorsForNode(d.nodeId, newX, newY, newW, newH);
+      }
       return;
     }
 
@@ -473,16 +479,26 @@ const Canvas: React.FC = () => {
     }
 
     if (d.kind === 'resize') {
-      // Clamp children to new bounds
       store.pushUndo();
-      const node = nodes[d.nodeId];
-      allDescendants(nodes, d.nodeId).forEach(id => {
-        const child = nodes[id];
-        if (child) {
-          const clamped = clampToParent(child, node, child.x, child.y);
-          store.setNodePos(id, clamped.x, clamped.y);
-        }
-      });
+      // Use the latest store state to avoid stale closure from drag events
+      const { nodes: latestNodes, edges: latestEdges } = useDiagramStore.getState();
+      const node = latestNodes[d.nodeId];
+      const nodeMeta = node ? META.nodeTypes[node.type] : null;
+
+      if (nodeMeta?.behavior.isContainer) {
+        // Re-layout children within the new container bounds
+        const posUpdates = relayoutSubtree(d.nodeId, latestNodes, latestEdges);
+        if (posUpdates.length > 0) store.batchSetNodePos(posUpdates);
+      } else {
+        // Non-container: clamp any children to stay within bounds
+        allDescendants(latestNodes, d.nodeId).forEach(id => {
+          const child = latestNodes[id];
+          if (child && node) {
+            const clamped = clampToParent(child, node, child.x, child.y);
+            store.setNodePos(id, clamped.x, clamped.y);
+          }
+        });
+      }
       dragRef.current = null;
       return;
     }

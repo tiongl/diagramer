@@ -491,8 +491,8 @@ function shiftOverlappingSegments(
   return out;
 }
 
-const FAN_OFFSET = 7; // pixels between fan-out connection points on the same port face
-const SEG_OFFSET = 5; // pixels perpendicular shift for segment-level bundling
+const FAN_OFFSET = 12; // pixels between fan-out connection points on the same port face
+const SEG_OFFSET = 10; // pixels perpendicular shift for segment-level bundling
 
 /**
  * Precompute SVG paths and midpoints for ALL edges with overlap prevention:

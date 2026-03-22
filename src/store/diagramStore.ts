@@ -64,6 +64,7 @@ interface DiagramState {
   setNodeSize: (id: string, w: number, h: number) => void;
   setNodeParent: (id: string, parentId: string | null) => void;
   batchSetNodePos: (updates: Array<{ id: string; x: number; y: number }>) => void;
+  expandAncestorsForNode: (id: string, nodeX: number, nodeY: number, nodeW: number, nodeH: number) => void;
 }
 
 let statusTimer: ReturnType<typeof setTimeout> | null = null;
@@ -413,6 +414,44 @@ export const useDiagramStore = create<DiagramState>((set, get) => ({
       updates.forEach(({ id, x, y }) => {
         if (nodes[id]) nodes[id] = { ...nodes[id], x, y };
       });
+      return { nodes };
+    });
+  },
+
+  expandAncestorsForNode(id, nodeX, nodeY, nodeW, nodeH) {
+    set(s => {
+      const nodes = { ...s.nodes };
+      const PAD_INNER = 20; // matches PAD in layout.ts
+      let curX = nodeX, curY = nodeY, curW = nodeW, curH = nodeH;
+      let parentId = nodes[id]?.parentId;
+
+      while (parentId) {
+        const parent = nodes[parentId];
+        if (!parent) break;
+
+        const parentMeta = META.nodeTypes[parent.type];
+        // Parent must fully enclose the child + right/bottom padding
+        const requiredW = Math.max(
+          parentMeta?.behavior.minW ?? 200,
+          (curX + curW + PAD_INNER) - parent.x,
+        );
+        const requiredH = Math.max(
+          parentMeta?.behavior.minH ?? 140,
+          (curY + curH + PAD_INNER) - parent.y,
+        );
+
+        if (parent.w < requiredW || parent.h < requiredH) {
+          const newW = Math.max(parent.w, requiredW);
+          const newH = Math.max(parent.h, requiredH);
+          nodes[parentId] = { ...parent, w: newW, h: newH };
+          // Continue cascading upward with the expanded parent's geometry
+          curX = parent.x; curY = parent.y; curW = newW; curH = newH;
+          parentId = parent.parentId;
+        } else {
+          break;
+        }
+      }
+
       return { nodes };
     });
   },

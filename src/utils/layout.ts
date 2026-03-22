@@ -16,6 +16,7 @@
 import Dagre from '@dagrejs/dagre';
 import type { NodeData, EdgeData } from '../types';
 import { META } from '../meta/registry';
+import { allDescendants } from './nodeUtils';
 
 const PAD      = 20;   // inner padding inside every container
 const RANK_SEP = 60;   // dagre: spacing between rank layers
@@ -23,6 +24,7 @@ const NODE_SEP = 36;   // dagre: spacing between nodes in the same rank
 const ROOT_GAP = 60;   // extra gap between root-level items
 const ROOT_X   = 40;
 const ROOT_Y   = 40;
+const GRID_GAP = 24;   // gap between cells in the grid layout
 
 // ─────────────────────────────────────────────────────────────
 // Internal helpers
@@ -94,9 +96,49 @@ function normalisePositions(
   return result;
 }
 
-// ─────────────────────────────────────────────────────────────
-// Phase 1 — Bottom-up: size containers using Dagre
-// ─────────────────────────────────────────────────────────────
+/** True when at least one edge connects two nodes within `ids`. */
+function hasInternalEdges(ids: Set<string>, edges: Record<string, EdgeData>): boolean {
+  for (const e of Object.values(edges)) {
+    if (e.sourceId !== e.targetId && ids.has(e.sourceId) && ids.has(e.targetId)) return true;
+  }
+  return false;
+}
+
+/**
+ * Grid layout: arrange children in an approximately-square grid.
+ * Columns = ceil(sqrt(n)), rows = ceil(n / cols).
+ * Each column width = max child width in that column; each row height = max child height in that row.
+ */
+function gridLayout(
+  childIds: string[],
+  nodes: Record<string, NodeData>,
+): Map<string, { x: number; y: number }> {
+  const n = childIds.length;
+  const cols = Math.max(1, Math.ceil(Math.sqrt(n)));
+  const rows = Math.ceil(n / cols);
+
+  // Max width per column, max height per row
+  const colW = new Array<number>(cols).fill(0);
+  const rowH = new Array<number>(rows).fill(0);
+  for (let i = 0; i < n; i++) {
+    const nd = nodes[childIds[i]];
+    const c = i % cols, r = Math.floor(i / cols);
+    colW[c] = Math.max(colW[c], nd.w);
+    rowH[r] = Math.max(rowH[r], nd.h);
+  }
+
+  // Cumulative offsets
+  const colX: number[] = [0];
+  for (let c = 0; c < cols - 1; c++) colX.push(colX[c] + colW[c] + GRID_GAP);
+  const rowY: number[] = [0];
+  for (let r = 0; r < rows - 1; r++) rowY.push(rowY[r] + rowH[r] + GRID_GAP);
+
+  const positions = new Map<string, { x: number; y: number }>();
+  for (let i = 0; i < n; i++) {
+    positions.set(childIds[i], { x: colX[i % cols], y: rowY[Math.floor(i / cols)] });
+  }
+  return positions;
+}
 
 /** Relative positions of each node's children (relative to the container's inner-top-left). */
 type RelPos = Map<string, Array<{ id: string; rx: number; ry: number }>>;
@@ -120,8 +162,13 @@ function phase1(
     const minH   = meta?.behavior.minH ?? 140;
 
     const childIds = children.map(c => c.id);
-    const g = buildDagreGraph(childIds, nodes, edges);
-    const positions = normalisePositions(childIds, nodes, g);
+    const childIdSet = new Set(childIds);
+
+    // Use grid when children have no edges to each other (flow-independent containers like VPC/Subnet);
+    // use Dagre when internal edges exist (e.g. BPMN sequence flows inside a Process).
+    const positions = hasInternalEdges(childIdSet, edges)
+      ? normalisePositions(childIds, nodes, buildDagreGraph(childIds, nodes, edges))
+      : gridLayout(childIds, nodes);
 
     // Store relative positions (relative to inner-top-left = container + PAD)
     const rels = childIds.map(id => {
@@ -210,6 +257,57 @@ function phase2(
 // ─────────────────────────────────────────────────────────────
 // Public API
 // ─────────────────────────────────────────────────────────────
+
+/**
+ * Re-layout the direct children of a container within its (possibly new) bounds.
+ * Uses the same grid/Dagre algorithm as phase1 and applies results immediately.
+ * Returns position updates for all affected nodes (direct children + their descendants).
+ */
+export function relayoutSubtree(
+  containerId: string,
+  nodes: Record<string, NodeData>,
+  edges: Record<string, EdgeData>,
+): Array<{ id: string; x: number; y: number }> {
+  const container = nodes[containerId];
+  if (!container) return [];
+
+  const meta    = META.nodeTypes[container.type];
+  const headerH = meta?.style.headerHeight ?? 26;
+
+  const children = Object.values(nodes).filter(n => n.parentId === containerId);
+  if (children.length === 0) return [];
+
+  const childIds    = children.map(c => c.id);
+  const childIdSet  = new Set(childIds);
+
+  const positions = hasInternalEdges(childIdSet, edges)
+    ? normalisePositions(childIds, nodes, buildDagreGraph(childIds, nodes, edges))
+    : gridLayout(childIds, nodes);
+
+  const innerX = container.x + PAD;
+  const innerY = container.y + headerH + PAD;
+
+  const updates: Array<{ id: string; x: number; y: number }> = [];
+
+  for (const id of childIds) {
+    const p       = positions.get(id)!;
+    const newAbsX = innerX + p.x;
+    const newAbsY = innerY + p.y;
+    const child   = nodes[id];
+    const dx      = newAbsX - child.x;
+    const dy      = newAbsY - child.y;
+
+    updates.push({ id, x: newAbsX, y: newAbsY });
+
+    // Shift all descendants by the same delta so sub-hierarchies stay intact
+    for (const descId of allDescendants(nodes, id)) {
+      const desc = nodes[descId];
+      if (desc) updates.push({ id: descId, x: desc.x + dx, y: desc.y + dy });
+    }
+  }
+
+  return updates;
+}
 
 /**
  * Auto-layout using Dagre (the algorithm powering Mermaid flowcharts).

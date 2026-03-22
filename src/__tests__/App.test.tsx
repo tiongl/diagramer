@@ -16,7 +16,6 @@ beforeEach(() => {
     redoStack: [],
     clipboard: null,
     showAllLabels: false,
-    pan: { x: 40, y: 40 },
     zoom: 1,
     helpOpen: false,
     statusMsg: 'Ready',

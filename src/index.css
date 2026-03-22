@@ -127,3 +127,29 @@ code {
   background: #1e293b;
   color: white;
 }
+
+/* ── React Flow integration ─────────────────────────────────── */
+.react-flow__node:hover .react-flow__handle {
+  opacity: 1 !important;
+}
+.react-flow__handle {
+  opacity: 0;
+  transition: opacity 0.15s;
+  width: 10px !important;
+  height: 10px !important;
+  background: #6366f1 !important;
+  border: 2px solid white !important;
+  min-width: unset;
+  min-height: unset;
+}
+.react-flow__node {
+  border: none !important;
+  background: transparent !important;
+  padding: 0 !important;
+}
+.react-flow__node.selected {
+  box-shadow: none !important;
+}
+.react-flow__edge-path {
+  cursor: pointer;
+}

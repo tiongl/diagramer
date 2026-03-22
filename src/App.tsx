@@ -4,9 +4,10 @@ import { useDiagramStore } from './store/diagramStore';
 import { allDescendants } from './utils/nodeUtils';
 import Header from './components/Header/Header';
 import Sidebar from './components/Sidebar/Sidebar';
-import Canvas from './components/Canvas/Canvas';
+import FlowCanvas from './components/FlowCanvas/FlowCanvas';
 import RightPanel from './components/RightPanel/RightPanel';
 import HelpModal from './components/HelpModal/HelpModal';
+import { rfInstanceRef } from './rfInstance';
 
 function App() {
   const store = useDiagramStore();
@@ -29,32 +30,10 @@ function App() {
         const s = useDiagramStore.getState();
         const nodes = s.nodes;
         if (s.selected && nodes[s.selected]) {
-          const n = nodes[s.selected];
-          const wrap = document.querySelector('.canvas-wrap') as HTMLElement;
-          if (wrap) {
-            const rect = wrap.getBoundingClientRect();
-            const pad = 80;
-            const sz = Math.min(2, Math.max(0.2, Math.min(
-              (rect.width - pad * 2) / Math.max(1, n.w),
-              (rect.height - pad * 2) / Math.max(1, n.h)
-            )));
-            store.setPanZoom(
-              { x: rect.width / 2 - (n.x + n.w / 2) * sz, y: rect.height / 2 - (n.y + n.h / 2) * sz }, sz
-            );
-            store.setStatus('Zoomed to selection', 1200);
-          }
+          rfInstanceRef.current?.fitView({ nodes: [{ id: s.selected }], padding: 0.2 });
+          store.setStatus('Zoomed to selection', 1200);
         } else {
-          const ns = Object.values(nodes);
-          if (!ns.length) { store.setPanZoom({ x: 40, y: 40 }, 1); return; }
-          let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-          ns.forEach(nd => { x0=Math.min(x0,nd.x); y0=Math.min(y0,nd.y); x1=Math.max(x1,nd.x+nd.w); y1=Math.max(y1,nd.y+nd.h); });
-          const wrap = document.querySelector('.canvas-wrap') as HTMLElement;
-          if (wrap) {
-            const rect = wrap.getBoundingClientRect();
-            const pad = 56;
-            const sz = Math.min(1.5, Math.max(0.1, Math.min((rect.width-pad*2)/(x1-x0),(rect.height-pad*2)/(y1-y0))));
-            store.setPanZoom({ x: pad - x0 * sz, y: pad - y0 * sz }, sz);
-          }
+          rfInstanceRef.current?.fitView({ padding: 0.1 });
         }
         return;
       }
@@ -100,7 +79,7 @@ function App() {
       <Header />
       <div style={{ display: 'flex', flex: 1, overflow: 'hidden' }}>
         <Sidebar />
-        <Canvas />
+        <FlowCanvas />
         <RightPanel />
       </div>
       <HelpModal />

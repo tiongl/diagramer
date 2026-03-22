@@ -19,7 +19,6 @@ interface DiagramState {
   activeLinkType: string;
   showAllLabels: boolean;
   edgeRouting: 'bezier' | 'orthogonal';
-  pan: { x: number; y: number };
   zoom: number;
   nextId: number;
   clipboard: ClipboardData | null;
@@ -45,9 +44,7 @@ interface DiagramState {
   toggleAllLabels: () => void;
   toggleEdgeRouting: () => void;
   relayout: () => void;
-  setPan: (pan: { x: number; y: number }) => void;
   setZoom: (zoom: number) => void;
-  setPanZoom: (pan: { x: number; y: number }, zoom: number) => void;
   copySelected: () => void;
   pasteClipboard: () => void;
   importDiagram: (data: { nodes: NodeData[]; edges: EdgeData[]; nextId?: number }) => void;
@@ -82,7 +79,6 @@ export const useDiagramStore = create<DiagramState>((set, get) => ({
   activeLinkType: Object.keys(META.linkTypes)[0],
   showAllLabels: false,
   edgeRouting: 'bezier' as const,
-  pan: { x: 40, y: 40 },
   zoom: 1,
   nextId: 1,
   clipboard: null,
@@ -239,16 +235,8 @@ export const useDiagramStore = create<DiagramState>((set, get) => ({
     }));
   },
 
-  setPan(pan) {
-    set({ pan });
-  },
-
   setZoom(zoom) {
     set({ zoom });
-  },
-
-  setPanZoom(pan, zoom) {
-    set({ pan, zoom });
   },
 
   copySelected() {

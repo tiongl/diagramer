@@ -1,6 +1,7 @@
 import React, { useRef } from 'react';
 import { useDiagramStore } from '../../store/diagramStore';
 import { DIAGRAM_REGISTRY } from '../../meta/registry';
+import { rfInstanceRef } from '../../rfInstance';
 
 const Header: React.FC = () => {
   const store = useDiagramStore();
@@ -12,41 +13,17 @@ const Header: React.FC = () => {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   function fitToScreen() {
-    const ns = Object.values(nodes);
-    if (!ns.length) { store.setPanZoom({ x: 40, y: 40 }, 1); return; }
-    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-    ns.forEach(n => {
-      x0 = Math.min(x0, n.x); y0 = Math.min(y0, n.y);
-      x1 = Math.max(x1, n.x + n.w); y1 = Math.max(y1, n.y + n.h);
-    });
-    const wrap = document.querySelector('.canvas-wrap') as HTMLElement;
-    if (!wrap) return;
-    const rect = wrap.getBoundingClientRect();
-    const pad = 56;
-    const sz = Math.min(1.5, Math.max(0.1, Math.min(
-      (rect.width - pad * 2) / (x1 - x0),
-      (rect.height - pad * 2) / (y1 - y0)
-    )));
-    store.setPanZoom({ x: pad - x0 * sz, y: pad - y0 * sz }, sz);
+    rfInstanceRef.current?.fitView({ padding: 0.1 });
   }
 
   function zoomToSelection() {
     const selected = useDiagramStore.getState().selected;
-    if (!selected || !nodes[selected]) { fitToScreen(); return; }
-    const n = nodes[selected];
-    const wrap = document.querySelector('.canvas-wrap') as HTMLElement;
-    if (!wrap) return;
-    const rect = wrap.getBoundingClientRect();
-    const pad = 80;
-    const sz = Math.min(2, Math.max(0.2, Math.min(
-      (rect.width - pad * 2) / Math.max(1, n.w),
-      (rect.height - pad * 2) / Math.max(1, n.h)
-    )));
-    store.setPanZoom(
-      { x: rect.width / 2 - (n.x + n.w / 2) * sz, y: rect.height / 2 - (n.y + n.h / 2) * sz },
-      sz
-    );
-    store.setStatus('Zoomed to selection', 1200);
+    if (selected && nodes[selected]) {
+      rfInstanceRef.current?.fitView({ nodes: [{ id: selected }], padding: 0.2 });
+      store.setStatus('Zoomed to selection', 1200);
+    } else {
+      fitToScreen();
+    }
   }
 
   function handleExport() {
@@ -129,7 +106,7 @@ const Header: React.FC = () => {
       >
         {edgeRouting === 'orthogonal' ? '╔ Ortho' : '⌒ Bezier'}
       </button>
-      <button className="hbtn" onClick={() => store.setPanZoom({ x: 40, y: 40 }, 1)}>1:1</button>
+      <button className="hbtn" onClick={() => rfInstanceRef.current?.zoomTo(1)}>1:1</button>
 
       <div className="header-right">
         <span className="zoom-display">{Math.round(zoom * 100)}%</span>

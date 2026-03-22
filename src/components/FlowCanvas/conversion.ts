@@ -42,15 +42,42 @@ export function nodesToRF(
 
 export function edgesToRF(
   edges: Record<string, EdgeData>,
+  nodes: Record<string, NodeData>,
   selected: string | null,
   selectedType: 'node' | 'edge' | null,
 ): Edge<DiagramEdgeData>[] {
-  return Object.values(edges).map(e => ({
-    id: e.id,
-    source: e.sourceId,
-    target: e.targetId,
-    type: 'diagram',
-    data: { edgeData: e },
-    selected: selectedType === 'edge' && selected === e.id,
-  }));
+  return Object.values(edges).map(e => {
+    const [sourceHandle, targetHandle] = pickHandles(nodes, e.sourceId, e.targetId);
+    return {
+      id: e.id,
+      source: e.sourceId,
+      target: e.targetId,
+      sourceHandle,
+      targetHandle,
+      type: 'diagram',
+      data: { edgeData: e },
+      selected: selectedType === 'edge' && selected === e.id,
+    };
+  });
+}
+
+/** Pick the best source/target handle pair based on node center positions. */
+function pickHandles(
+  nodes: Record<string, NodeData>,
+  sourceId: string,
+  targetId: string,
+): [string, string] {
+  const s = nodes[sourceId];
+  const t = nodes[targetId];
+  if (!s || !t) return ['right', 'left'];
+
+  const scx = s.x + s.w / 2, scy = s.y + s.h / 2;
+  const tcx = t.x + t.w / 2, tcy = t.y + t.h / 2;
+  const dx = tcx - scx, dy = tcy - scy;
+
+  // Dominant axis determines the handle pair
+  if (Math.abs(dx) >= Math.abs(dy)) {
+    return dx >= 0 ? ['right', 'left'] : ['left', 'right'];
+  }
+  return dy >= 0 ? ['bottom', 'top'] : ['top', 'bottom'];
 }

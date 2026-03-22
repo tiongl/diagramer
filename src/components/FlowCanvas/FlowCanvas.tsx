@@ -59,11 +59,11 @@ const FlowCanvasInner: React.FC = () => {
   }, [store.nodes]);
 
   // Sync store.edges → RF (same skip-if-own-write pattern)
+  // Also re-derive when nodes change — handle routing depends on node positions
   useEffect(() => {
-    if (store.edges === syncedEdgesRef.current) return;
     syncedEdgesRef.current = store.edges;
-    setRfEdges(edgesToRF(store.edges, store.selected, store.selectedType));
-  }, [store.edges, store.selected, store.selectedType]);
+    setRfEdges(edgesToRF(store.edges, store.nodes, store.selected, store.selectedType));
+  }, [store.edges, store.nodes, store.selected, store.selectedType]);
 
   // After writing to the store from RF events, mark as synced so the above effects skip
   const markSynced = useCallback(() => {
